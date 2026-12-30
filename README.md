@@ -38,7 +38,7 @@ On Windows, run `python live\live_server.py` from your environment.
 
 ## Lineups
 
-Lineups are optional. Turn on **Get lineups from a match** to fill them in for the Premier League, La Liga, Bundesliga, Serie A, Ligue 1, Champions League, Europa League or Conference League. They come from ESPN's public scoreboard, which is unofficial and could change. You can also type them in.
+Lineups are optional. Click **Pick a match** to fill them in for the Premier League, La Liga, Bundesliga, Serie A, Ligue 1, Champions League, Europa League or Conference League. They come from ESPN's public scoreboard, which is unofficial and could change. You can also type them in.
 
 ## Hybrid mode
 
@@ -53,7 +53,7 @@ While hybrid is on, sampled video frames and the lineup are sent to Tinker, whic
 
 ## How far to trust it
 
-These are estimates. On held-out validation matches the average error over all 22 players was about 6 metres, and it can be much worse on unfamiliar footage. On the pitch, a ringed dot is a shirt number that was read, a solid dot is a player who was seen but whose name may be wrong, and a dashed dot is a guess.
+These are estimates. On held-out validation matches the average error over all 22 players was about 6 metres, and it can be much worse on unfamiliar footage. On the pitch, the lit grass is what the camera can see. A ringed dot is a shirt number that was read, a solid dot is a player who was seen but whose name may be wrong, and a hollow dashed dot is an estimate.
 
 ## Code
 
@@ -62,7 +62,7 @@ These are estimates. On held-out validation matches the average error over all 2
 | `live/live_server.py` | Local web server |
 | `live/live_engine.py` | Turns captured frames into positions |
 | `live/espn.py` | Matches and lineups |
-| `live/static/` | The page |
+| `live/static/` | The page. Its typeface, [Saira](https://github.com/Omnibus-Type/Saira), is under the SIL Open Font License |
 | `live/record.py`, `live/review.py` | Record positions for later review. See [RECORDING.md](live/RECORDING.md) |
 
 ```sh

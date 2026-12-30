@@ -27,6 +27,50 @@ for (const side of SIDES) if (teams[side].kit === KITS[side]) teams[side].kit = 
 let kitsSeen = {}, found = {};
 const kit = side => teams[side].kit || kitsSeen[side] || KITS[side];
 
+// Read-only sheets beside the pitch. Editing happens in the lineups dialog.
+const SHIRT = 'M8.2 3 3 5.8l1.9 5L7 10v11h10V10l2.1.8 1.9-5L15.8 3c-1.2 1.9-6.4 1.9-7.6 0z';
+let sheetsShown = '', pinned = null;
+function drawSheets() {
+  const text = JSON.stringify([teams, found]);
+  if (text === sheetsShown) return;
+  sheetsShown = text;
+  for (const side of SIDES) {
+    const team = teams[side], label = side === 'home' ? 'Home' : 'Away', icon = shape('svg', { viewBox: '0 0 24 24', class: 'shirt', 'aria-hidden': 'true' });
+    icon.append(shape('path', { d: SHIRT }));
+    const rows = team.players.map((p, i) => {
+      const slot = (side === 'home' ? 0 : 11) + i, n = number(p) ?? found[slot], name = p.name.trim();
+      if (!n && !name) return null;
+      const button = el('button', { onclick: () => { pinned = pinned === slot ? null : slot; pointAt(pinned); } },
+        el('b', { textContent: n ?? '' }), el('span', { textContent: name || 'Read from shirt' }), el('small', { textContent: p.role }));
+      button.onpointerenter = button.onfocus = () => pointAt(slot);
+      button.onpointerleave = button.onblur = () => pointAt(pinned);
+      const row = el('li', { className: p.off ? 'off' : '' }, button);
+      row.dataset.slot = slot;
+      return row;
+    }).filter(Boolean);
+    const edit = el('button', { className: 'quiet', textContent: rows.length ? 'Edit lineup' : 'Add lineup', onclick: () => openLineups() });
+    edit.setAttribute('aria-label', `${edit.textContent}, ${label.toLowerCase()} team`);
+    $('sheet-' + side).replaceChildren(el('header', {}, icon, el('h2', { textContent: team.name.trim() || label })),
+      rows.length ? el('ol', {}, ...rows) : el('p', { className: 'hint', textContent: 'Shirt numbers appear here as they are read. Add a lineup for names.' }), edit);
+  }
+  markSeen();
+}
+// A name is bright while that player is in view.
+function markSeen() {
+  for (const row of document.querySelectorAll('.sheet li')) row.classList.toggle('seen', !!dots.get(+row.dataset.slot)?.matches('.read, .track, .near') && !$('players').matches('.stale'));
+}
+function pointAt(slot) {
+  for (const id of ['players', 'labels']) $(id).classList.toggle('picking', dots.has(slot));
+  for (const [i, g] of dots) { g.classList.toggle('picked', i === slot); g.label.classList.toggle('picked', i === slot); }
+  for (const b of document.querySelectorAll('.sheet li button')) b.setAttribute('aria-pressed', +b.parentNode.dataset.slot === pinned);
+  nameDots();
+}
+// The team defending the left goal has its sheet on the left.
+function drawEnds() {
+  const side = chosen('attacks') === 'auto' ? latest?.home_attacks : chosen('attacks');
+  if (side) document.querySelector('main').classList.toggle('flipped', side === 'L');
+}
+
 function drawTeams() {
   $('teams').replaceChildren(...SIDES.map(side => {
     const team = teams[side], label = side === 'home' ? 'Home' : 'Away';
@@ -110,12 +154,13 @@ function connect() {
 
 let source = null, latest = null;
 function notice() {
+  $('start').hidden = !!source;
   let text = '';
   if (!connected) text = 'The local server is not running. Start it with live/run.';
   else if (status.state === 'loading') text = 'Loading the model…';
   else if (status.state === 'failed') text = 'The model could not load. ' + status.detail;
   else if (status.detail) text = status.detail;
-  else if (!source) text = 'Share the tab or window showing the match, or open a video.';
+  else if (!source) text = '';               // the start screen says what to do
   else if (!status.enabled) text = 'Inference is off.';
   else if (status.paused) text = source.owner ? 'The video is paused.' : 'The picture has stopped. If the video popped out of its tab, go back to that tab.';
   else if (!everSeen) text = searching ? 'Looking for the match in the shared page…' : latest ? 'No players found on the pitch yet. A wide shot is needed.' : 'Working on the first positions…';
@@ -132,14 +177,23 @@ function drawKits() {
     const side = slot < 11 ? 'home' : 'away', p = teams[side].players[slot % 11];
     g.style.setProperty('--kit', kit(side));
     g.style.setProperty('--ink', ink(kit(side)));
-    g.style.display = p.off ? 'none' : '';
+    g.style.display = g.label.style.display = p.off ? 'none' : '';
     // What the viewer typed shows at once, without waiting for the next prediction.
     const n = number(p) ?? found[slot] ?? '';
     g.querySelector('.number').textContent = n;
-    g.firstChild.setAttribute('r', n ? 1.8 : 1.2);
-    g.querySelector('.name').textContent = $('names').checked ? p.name.trim() : '';
+    g.firstChild.setAttribute('r', n ? 2 : 1.3);
   }
+  nameDots();
+  drawSheets();
+  for (const side of SIDES) $('sheet-' + side).style.setProperty('--kit', kit(side));
   document.querySelectorAll('[data-kit]').forEach(e => { if (document.activeElement !== e) e.value = kit(e.dataset.kit); });
+}
+function nameDots() {
+  for (const [slot, g] of dots) {
+    const { name } = teams[slot < 11 ? 'home' : 'away'].players[slot % 11];
+    // Surnames only, initials would just crowd the pitch.
+    g.label.textContent = $('names').checked || g.matches('.picked') ? name.trim().replace(/^\S{1,2}\.\s+/, '') : '';
+  }
 }
 function show(m) {
   if (!source) return;
@@ -148,20 +202,25 @@ function show(m) {
   const seen = m.visual_evidence !== 'no_pitch_detections', now = performance.now();
   if (lastArrival) step = Math.min(4, Math.max(.4, (now - lastArrival) / 1000));
   lastArrival = now;
-  $('players').style.setProperty('--step', step + 's');
-  $('players').classList.toggle('stale', !seen);
+  for (const id of ['players', 'labels']) {
+    $(id).style.setProperty('--step', step + 's');
+    $(id).classList.toggle('stale', !seen);
+  }
   const lag = Math.max(0, (Date.now() - m.stamp) / 1000);
   const linked = m.people.filter(p => p.shirt).length;
-  $('stats').textContent = `${m.mode === 'cnn' ? 'CNN' : m.reply_age == null ? 'CNN, waiting for a hybrid reply' : `Hybrid, reply from ${m.reply_age.toFixed(0)} s ago`}, ${lag.toFixed(1)} s behind the picture, ${m.people.length} detections, ${linked} matched`;
-  if (seen) $('stats').textContent += m.home_attacks === 'R' ? ', home attacks →' : ', home attacks ←';
+  $('stats').textContent = `${lag.toFixed(1)} s behind` + (m.mode === 'cnn' ? '' : m.reply_age == null ? ', waiting for a hybrid reply' : `, hybrid reply ${m.reply_age.toFixed(0)} s old`);
+  $('details').textContent = `${m.people.length} people detected, ${linked} matched to players. Home attacks ${m.home_attacks === 'R' ? 'right' : 'left'}.`;
   draw(m, seen);
   notice();
 }
 function draw(m, seen) {
-  $('area').setAttribute('points', $('cone').checked ? m.area.map(([x, y]) => `${x},${-y}`).join(' ') : '');
+  // Light what the camera sees. In a close-up the light goes out.
+  const lit = $('cone').checked ? m.area : [[-80, -60], [80, -60], [80, 60], [-80, 60]];
+  $('light').classList.toggle('dark', !lit.length);
+  if (lit.length) $('area').setAttribute('points', lit.map(([x, y]) => `${x},${-y}`).join(' '));
   const matched = $('match').checked;
   $('people').replaceChildren(...m.people.filter(p => !matched || !p.shirt).map(p =>
-    shape('circle', { cx: p.xy[0], cy: -p.xy[1], r: 1, style: `--kit:${p.home >= .75 ? kit('home') : p.home <= .25 ? kit('away') : '#8b9499'}` })));
+    shape('circle', { cx: p.xy[0], cy: -p.xy[1], r: 1, style: `--kit:${p.home >= .75 ? kit('home') : p.home <= .25 ? kit('away') : '#a9c2b2'}` })));
   // A close-up says nothing about the pitch, so keep the last supported picture.
   if (seen) {
     everSeen = true;
@@ -170,12 +229,15 @@ function draw(m, seen) {
       let g = dots.get(p.slot);
       if (!g) {
         g = shape('g');
-        g.append(shape('circle'), shape('text', { class: 'number' }), shape('text', { class: 'name', y: 3.2 }));
+        g.append(shape('circle'), shape('circle', { class: 'ring', r: 2.6 }), shape('text', { class: 'number' }));
+        // Names lie under every dot, so they never hide a neighbour's number.
+        g.label = shape('text', { y: 4 });
+        $('labels').append(g.label);
         dots.set(p.slot, g);
         $('players').append(g);
       }
       const [x, y] = matched ? p.xy : p.model;
-      g.setAttribute('class', 'player ' + (matched ? p.seen : 'guess'));
+      g.setAttribute('class', 'player ' + (matched ? p.seen : 'guess') + (g.matches('.picked') ? ' picked' : ''));
       // After a cut the players are simply elsewhere. Only glide what someone could run.
       const [ox, oy] = g.at || [x, y];
       g.style.transition = g.shot !== m.shot || g.side !== m.home_attacks || Math.hypot(x - ox, y - oy) > 4 + 8 * step ? 'none' : '';
@@ -183,15 +245,23 @@ function draw(m, seen) {
       g.side = m.home_attacks;
       g.at = [x, y];
       g.style.transform = `translate(${x}px,${-y}px)`;
+      g.label.style.transition = g.style.transition;
+      g.label.style.transform = g.style.transform;
+      g.label.setAttribute('class', g.getAttribute('class'));
     }
     drawKits();
   }
+  drawEnds();
+  markSeen();
 }
 function clearPitch() {
   dots.clear();
-  for (const id of ['players', 'people']) $(id).replaceChildren();
-  $('area').setAttribute('points', '');
-  $('stats').textContent = '';
+  pinned = null;
+  pointAt(null);
+  for (const id of ['players', 'people', 'labels']) $(id).replaceChildren();
+  $('light').classList.add('dark');
+  $('stats').textContent = $('details').textContent = '';
+  markSeen();
   latest = null; everSeen = false; lastArrival = 0;
 }
 
@@ -210,7 +280,7 @@ worker.onmessage = ({ data }) => {
   if (data.type === 'grab') grab();
   else if (data.type === 'found') { searching = false; frameCrop(data.crop); notice(); }
   else if (data.type === 'rate') {
-    $('capture-stats').textContent = `${data.fps.toFixed(1)} fps sent · JPEG ${data.jpegMs.toFixed(1)} ms · ${Math.round(data.bytes / 1000)} kB/frame`;
+    $('capture-stats').textContent = `${data.fps.toFixed(1)} fps sent, ${data.jpegMs.toFixed(1)} ms and ${Math.round(data.bytes / 1000)} kB per frame`;
   }
   else if (data.type === 'error' || data.type === 'closed') { stop(); if (data.detail) $('notice').textContent = data.detail; }
 };
@@ -243,6 +313,9 @@ function begin(stream, owner) {
   worker.postMessage({ type: 'start', readable, crop, auto: !owner, fps: Number(captureRate.value),
     url: `ws://${location.host}/frames` }, readable ? [readable] : []);
   $('source').hidden = $('stop').hidden = false;
+  $('share').textContent = 'Share another tab';
+  $('share').classList.remove('primary');
+  if (owner) openPanel(true);               // a file plays there
   clearPitch();
   setEnabled(true);
 }
@@ -253,10 +326,13 @@ function stop() {
   const v = $('video');
   v.pause(); v.srcObject = null; v.removeAttribute('src'); v.controls = false; v.load();
   $('source').hidden = $('stop').hidden = true;
+  $('share').textContent = 'Share the match';
+  $('share').classList.add('primary');
+  clearPitch();
   notice();
 }
 function failed(e) { if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') $('notice').textContent = e.message; }
-$('share').onclick = async event => {
+$('share').onclick = $('start-share').onclick = async event => {
   let popped;
   try {
     if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('This browser cannot share the screen. Open a video file instead.');
@@ -279,7 +355,7 @@ $('share').onclick = async event => {
     begin(stream);
   } catch (e) { popped?.then(w => w?.close()); failed(e); }
 };
-$('open').onclick = () => $('file').click();
+$('open').onclick = $('open-video').onclick = () => $('file').click();
 $('file').onchange = async () => {
   const file = $('file').files[0];
   $('file').value = '';
@@ -327,13 +403,26 @@ function setEnabled(on) { $('enabled').checked = on; send({ type: 'configure', e
 $('reset').onclick = reset;
 $('enabled').onchange = () => setEnabled($('enabled').checked);
 $('mode').onchange = e => send({ type: 'configure', mode: e.target.value });
-$('attacks').onchange = e => { send({ type: 'configure', attacks: e.target.value }); clearPitch(); notice(); };
-$('names').onchange = drawKits;
+$('attacks').onchange = e => { send({ type: 'configure', attacks: e.target.value }); clearPitch(); drawEnds(); notice(); };
+function openPanel(on) {
+  document.querySelector('main').classList.toggle('open', on);
+  $('panel').inert = !on;
+  $('settings').setAttribute('aria-expanded', on);
+}
+$('settings').onclick = () => openPanel($('panel').inert);
+$('key').addEventListener('beforetoggle', () => { $('key').style.bottom = Math.max(16, innerHeight - $('key-button').getBoundingClientRect().top + 8) + 'px'; });
+$('panel-close').onclick = () => { openPanel(false); $('settings').focus(); };
+function openLineups() { if (!$('lineups').open) $('lineups').showModal(); }
+$('lineups-close').onclick = () => $('lineups').close();
+$('lineups').onclick = e => { if (e.target === $('lineups')) $('lineups').close(); };
+$('choose').onclick = $('start-pick').onclick = () => { if (!pick.on) $('live').click(); openLineups(); };
+$('names').checked = localStorage.names !== 'off';
+$('names').onchange = () => { localStorage.names = $('names').checked ? 'on' : 'off'; nameDots(); };
 for (const id of ['match', 'cone']) $(id).onchange = () => { if (latest) draw(latest, latest.visual_evidence !== 'no_pitch_detections'); };
 
 // Floating pitch. It stays above other windows where the browser allows that.
 let floating = null, opening = null, styles = '';
-fetch('/static/style.css').then(r => r.text()).then(t => { styles = t; });
+fetch('/static/style.css').then(r => r.text()).then(t => { styles = t.replaceAll('url(/', `url(${location.origin}/`); });
 const popOut = () => opening ||= openPitch().finally(() => { opening = null; });
 async function openPitch() {
   let size = { width: 640, height: 470 }, w;
@@ -347,19 +436,25 @@ async function openPitch() {
   d.documentElement.lang = 'en';
   d.head.replaceChildren(Object.assign(d.createElement('style'), { textContent: styles }));
   d.body.className = 'popped';
-  d.body.replaceChildren($('tools'), $('board'));
-  $('pop').textContent = 'Bring pitch back';
+  const dock = Object.assign(d.createElement('div'), { id: 'dock' });
+  dock.append($('sharing'), $('tools'));
+  d.body.replaceChildren(dock, $('board'));
+  $('away-note').hidden = false;
+  $('pop').hidden = true;
   w.addEventListener('resize', () => { localStorage.floating = JSON.stringify({ width: w.innerWidth, height: w.innerHeight }); });
   w.addEventListener('pagehide', () => {
     if (floating !== w) return;
     floating = null;
-    document.querySelector('h1').after($('tools'));
+    $('actions').prepend($('sharing'));
+    $('bar').prepend($('tools'));
     $('stage').prepend($('board'));
-    $('pop').textContent = 'Pop out pitch';
+    $('away-note').hidden = true;
+    $('pop').hidden = false;
   });
   return w;
 }
-$('pop').onclick = () => floating ? floating.close() : popOut();
+$('pop').onclick = popOut;
+$('back').onclick = () => floating?.close();
 addEventListener('pagehide', () => floating?.close());
 
 $('swap').onclick = () => {
@@ -379,8 +474,15 @@ function gameLabel(m) {
   if (m.state === 'post') return `${m.home} ${score} ${m.away} (finished)`;
   return `${m.home} v ${m.away}, ${new Date(m.start).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`;
 }
+function drawTitle(m) {
+  const score = m?.score.every(s => s != null) && m.state !== 'pre' ? `${m.score[0]}–${m.score[1]}` : 'v';
+  $('title').replaceChildren(m ? `${m.home} ${score} ${m.away}` : 'Live pitch');
+  if (m && m.state !== 'pre') $('title').append(el('small', { textContent: m.state === 'post' ? 'Full time' : m.clock }));
+  $('choose').textContent = m ? 'Change match' : 'Pick a match';
+}
 async function follow() {
   clearTimeout(polling);
+  if (!pick.on || !pick.game) drawTitle(null);
   if (!pick.on) return;
   const turn = ++asked, current = () => pick.on && turn === asked;
   let wait = 30000;
@@ -390,6 +492,7 @@ async function follow() {
     if (!games.some(g => g.id === pick.game)) pick.game = '';
     if (document.activeElement !== $('game') || !$('game').options.length)
       $('game').replaceChildren(new Option(games.length ? 'Choose the match' : 'No matches listed', ''), ...games.map(g => new Option(gameLabel(g), g.id, false, g.id === pick.game)));
+    drawTitle(games.find(g => g.id === pick.game));
     let text = '';
     if (pick.game) {
       const m = await espn(`${pick.league}/${pick.game}`);
@@ -437,6 +540,7 @@ $('game').onchange = () => { pick.game = $('game').value; $('game').blur(); save
 
 drawTeams();
 check();
+drawKits();
 showPick();
 follow();
 notice();
