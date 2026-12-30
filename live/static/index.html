@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live pitch</title>
+<link rel="stylesheet" href="/static/style.css">
+<header>
+  <h1>Live pitch</h1>
+  <div id="tools">
+  <button id="share" class="primary">Share the match</button>
+  <button id="stop" hidden>Stop</button>
+  <label class="switch"><input id="enabled" type="checkbox" role="switch"><i></i>Inference</label>
+  <fieldset class="segments" id="mode">
+    <legend>Model</legend>
+    <label><input type="radio" name="mode" value="cnn" checked><span>CNN</span></label>
+    <label title="Sends sampled frames and the lineup to Tinker"><input type="radio" name="mode" value="hybrid"><span>Hybrid</span></label>
+  </fieldset>
+  <fieldset class="segments" id="attacks" title="Set this if the teams appear at the wrong ends. Swap it at half-time.">
+    <legend>Home attacks</legend>
+    <b>Home attacks</b>
+    <label><input type="radio" name="attacks" value="auto" checked><span>Auto</span></label>
+    <label><input type="radio" name="attacks" value="L" aria-label="Left"><span>←</span></label>
+    <label><input type="radio" name="attacks" value="R" aria-label="Right"><span>→</span></label>
+  </fieldset>
+  </div>
+  <button id="open">Open a video</button>
+  <input id="file" type="file" accept="video/*" hidden>
+  <button id="reset" title="Use after skipping, an ad break or a new match">Clear history</button>
+  <button id="pop">Pop out pitch</button>
+</header>
+<main>
+  <section id="stage">
+    <div id="board">
+      <svg id="pitch" viewBox="-56 -37.5 112 75" role="img" aria-label="Estimated player positions">
+        <rect class="grass" x="-56" y="-37.5" width="112" height="75"/>
+        <polygon id="area"/>
+        <g class="lines">
+          <rect x="-52.5" y="-34" width="105" height="68"/>
+          <path d="M0-34V34M-52.5-20.16h16.5v40.32h-16.5M52.5-20.16H36v40.32h16.5M-52.5-9.16h5.5v18.32h-5.5M52.5-9.16H47v18.32h5.5"/>
+          <circle r="9.15"/>
+          <path d="M-36-7.31A9.15 9.15 0 0 1-36 7.31M36-7.31A9.15 9.15 0 0 0 36 7.31"/>
+          <path d="M-52.5-3.66h-2v7.32h2M52.5-3.66h2v7.32h-2"/>
+        </g>
+        <g class="spots"><circle r=".35"/><circle cx="-41.5" r=".35"/><circle cx="41.5" r=".35"/></g>
+        <g id="people"></g>
+        <g id="players"></g>
+      </svg>
+      <p id="notice" role="status"></p>
+    </div>
+    <div id="under">
+      <ul id="legend">
+        <li><b class="dot read"></b>Shirt read</li>
+        <li><b class="dot track"></b>Tracked from a read</li>
+        <li><b class="dot near"></b>Visible, number uncertain</li>
+        <li><b class="dot guess"></b>Estimated</li>
+        <li><b class="dot person"></b>Visible, number unknown</li>
+      </ul>
+      <p id="stats"></p>
+    </div>
+    <div class="options">
+      <label><input id="names" type="checkbox"> Names</label>
+      <label title="Turn off to see the model's own forecast"><input id="match" type="checkbox" checked> Match visible players</label>
+      <label><input id="cone" type="checkbox" checked> Camera view</label>
+      <label title="Opens a floating pitch, so you can stay on the match"><input id="float" type="checkbox" checked> Pop out when sharing</label>
+    </div>
+  </section>
+  <aside>
+    <section id="source" hidden>
+      <div class="picture-header">
+        <h2>Picture</h2>
+        <label title="Changes how many frames go to the model. The preview stays at source speed.">Capture
+          <select id="capture-rate">
+            <option value="7.5">7.5 fps</option>
+            <option value="10" selected>10 fps</option>
+            <option value="15">15 fps</option>
+            <option value="30">30 fps</option>
+          </select>
+        </label>
+      </div>
+      <div id="frame"><video id="video" muted playsinline></video><div id="crop"></div></div>
+      <div id="capture-stats" title="Actual frames sent, average browser JPEG conversion time and average size per frame"></div>
+      <p class="hint" id="croptext">The match picture is found automatically. If the yellow box is wrong, drag your own.</p>
+      <button id="auto">Find it again</button>
+      <button id="whole">Use the whole picture</button>
+    </section>
+    <section>
+      <h2>Lineups</h2>
+      <label class="switch"><input id="live" type="checkbox" role="switch"><i></i>Get lineups from a match</label>
+      <div id="fixture" hidden>
+        <select id="league" aria-label="League">
+          <option value="eng.1">Premier League</option><option value="esp.1">La Liga</option>
+          <option value="ger.1">Bundesliga</option><option value="ita.1">Serie A</option>
+          <option value="fra.1">Ligue 1</option><option value="uefa.champions">Champions League</option>
+          <option value="uefa.europa">Europa League</option><option value="uefa.europa.conf">Conference League</option>
+        </select>
+        <select id="game" aria-label="Match"></select>
+        <p id="fixturetext" class="hint" role="status"></p>
+      </div>
+      <p class="hint">Optional. Numbers read from the picture appear in grey. Adding the real ones, with roles, makes positions and numbers more reliable. The colour shows which team each list belongs to.</p>
+      <button id="swap" title="Use this if the names are on the wrong team">Swap team colours</button>
+      <div id="teams"></div>
+      <p id="problem" role="alert"></p>
+    </section>
+  </aside>
+</main>
+<script src="/static/app.js"></script>
+</html>

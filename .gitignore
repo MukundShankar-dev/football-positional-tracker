@@ -1,0 +1,40 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Models, footage, datasets and everything produced from them
+/runs/
+/data/
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.npz
+*.npy
+*.sqlite*
+*.jsonl
+*.zip
+*.mp4
+*.webm
+*.mkv
+*.mov
+
+# Model training and experiments. Kept on disk, not part of the app.
+/research/
+
+# Local
+.venv*/
+venv/
+__pycache__/
+*.pyc
+*.log
+*.bak
+.DS_Store
+.vscode/
+.idea/
+.claude/
+.codex/
+/.github/modernize/

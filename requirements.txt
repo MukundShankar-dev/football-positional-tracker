@@ -1,0 +1,12 @@
+# Install PyTorch first, using the build for your computer: https://pytorch.org
+torch>=2.6
+aiohttp>=3.10,<4
+numpy>=2,<3
+opencv-python-headless>=4.10,<5
+pillow>=10.1
+PyYAML>=6
+orjson>=3
+pyarrow>=14
+lxml>=5
+requests>=2
+python-dotenv>=1,<2
